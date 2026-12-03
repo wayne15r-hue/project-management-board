@@ -64,6 +64,11 @@ it('returns authorized call history and starts/mutates calls using authenticated
  expect((await (await POST(req({conversationId:id}))).json()).call.state).toBe('ringing');
  expect((await PATCH(req({callId:id,action:'join'}))).status).toBe(200);
 });
+it('keeps read-only call status checks free of media cleanup work',async()=>{
+ state.rpc.mockResolvedValue({data:[],error:null});
+ expect((await GET(new Request('https://app.test/api/calls'))).status).toBe(200);
+ expect(state.cleanup).not.toHaveBeenCalled();
+});
 it('mints a short-lived microphone-only room token using exclusively server-authorized room and identity',async()=>{
  state.rpc.mockResolvedValue({data:{room,identity:state.user},error:null});
  const response=await TOKEN(req({room:'attacker',identity:'attacker'}),{params:Promise.resolve({callId:id})});

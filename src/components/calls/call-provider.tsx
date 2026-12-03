@@ -19,7 +19,7 @@ interface CallContextValue {
  command:(callId:string,action:Action,targetId?:string)=>Promise<void>;
 }
 const CallContext=createContext<CallContextValue|null>(null);
-export function CallProvider({currentUserId,children}:{currentUserId:string;children:React.ReactNode}) {
+export function CallProvider({currentUserId,enabled=true,children}:{currentUserId:string;enabled?:boolean;children:React.ReactNode}) {
  const [calls,setCalls]=useState<AudioCall[]>([]);
  const [ready,setReady]=useState(false);
  const [groupReady,setGroupReady]=useState(false);
@@ -49,10 +49,13 @@ export function CallProvider({currentUserId,children}:{currentUserId:string;chil
   });
  },[]);
  useEffect(()=>{
-  mounted.current=true;lastSync.current=Date.now();const tracker=requests.current;void refresh();const timer=window.setInterval(()=>{if(Date.now()-lastSync.current>30000){setPaused(true);setJoinDevices(undefined);setPreview(null);}void refresh();},3000);
-  const online=()=>void refresh();window.addEventListener('online',online);
-  return ()=>{mounted.current=false;tracker.id++;window.clearInterval(timer);window.removeEventListener('online',online);};
- },[refresh]);
+  mounted.current=true;lastSync.current=Date.now();const tracker=requests.current;
+  if(!enabled){setCalls([]);setReady(false);setGroupReady(false);setVideoReady(false);return()=>{mounted.current=false;tracker.id++;};}
+  const refreshVisible=()=>{if(document.visibilityState!=='visible')return;if(Date.now()-lastSync.current>30000){setPaused(true);setJoinDevices(undefined);setPreview(null);}void refresh();};
+  refreshVisible();const timer=window.setInterval(refreshVisible,10000);
+  window.addEventListener('online',refreshVisible);window.addEventListener('focus',refreshVisible);document.addEventListener('visibilitychange',refreshVisible);
+  return ()=>{mounted.current=false;tracker.id++;window.clearInterval(timer);window.removeEventListener('online',refreshVisible);window.removeEventListener('focus',refreshVisible);document.removeEventListener('visibilitychange',refreshVisible);};
+ },[enabled,refresh]);
  const apply=useCallback((call:AudioCall)=>{
   requests.current.id++;lastSync.current=Date.now();
   setCalls(previous=>call.state==='ended'?previous.filter(c=>c.id!==call.id):[call,...previous.filter(c=>c.id!==call.id)]);

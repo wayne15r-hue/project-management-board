@@ -8,6 +8,28 @@ const conversation={id:'00000000-0000-4000-8000-000000000003',type:'direct' as c
 const call={id:'00000000-0000-4000-8000-000000000004',conversation_id:conversation.id,caller_id:other,caller_name:'QA caller',title:'QA chat',kind:'direct',state:'ringing',participants:[{user_id:user,state:'invited',blocked:false},{user_id:other,state:'joined',blocked:false}]};
 const response=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status});
 afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.useRealTimers();});
+it('does not request call status when calling is disabled',async()=>{
+ const fetcher=vi.fn(async()=>response({calls:[],ready:false}));vi.stubGlobal('fetch',fetcher);
+ render(<CallProvider currentUserId={user} enabled={false}><div>Dashboard</div></CallProvider>);
+ await act(async()=>{});expect(fetcher).not.toHaveBeenCalled();
+});
+it('refreshes enabled call status every ten seconds instead of every three',async()=>{
+ vi.useFakeTimers();const fetcher=vi.fn(async()=>response({calls:[],ready:true}));vi.stubGlobal('fetch',fetcher);
+ render(<CallProvider currentUserId={user}><div>Dashboard</div></CallProvider>);
+ await act(async()=>{});expect(fetcher).toHaveBeenCalledTimes(1);
+ await act(async()=>{await vi.advanceTimersByTimeAsync(3001);});expect(fetcher).toHaveBeenCalledTimes(1);
+ await act(async()=>{await vi.advanceTimersByTimeAsync(6999);});expect(fetcher).toHaveBeenCalledTimes(2);
+});
+it('pauses call polling in hidden tabs and refreshes when visibility returns',async()=>{
+ vi.useFakeTimers();let visibility:DocumentVisibilityState='hidden';
+ const visibilityState=vi.spyOn(document,'visibilityState','get').mockImplementation(()=>visibility);
+ const fetcher=vi.fn(async()=>response({calls:[],ready:true}));vi.stubGlobal('fetch',fetcher);
+ render(<CallProvider currentUserId={user}><div>Dashboard</div></CallProvider>);
+ await act(async()=>{});expect(fetcher).not.toHaveBeenCalled();
+ await act(async()=>{await vi.advanceTimersByTimeAsync(20000);});expect(fetcher).not.toHaveBeenCalled();
+ visibility='visible';fireEvent(document,new Event('visibilitychange'));await act(async()=>{});
+ expect(fetcher).toHaveBeenCalledTimes(1);visibilityState.mockRestore();
+});
 it('clears a stale invitation immediately when authorization is lost',async()=>{
  let authorized=true;vi.stubGlobal('fetch',vi.fn(async()=>authorized?response({calls:[call],ready:true}):response({error:'Forbidden'},403)));
  render(<CallProvider currentUserId={user}><div>Dashboard</div></CallProvider>);await screen.findByText('Incoming audio call');

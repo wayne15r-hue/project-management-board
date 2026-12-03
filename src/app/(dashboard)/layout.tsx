@@ -8,6 +8,7 @@ import { CallProvider } from '@/components/calls/call-provider';
 
 import { EmailMailboxProvider } from "@/components/email/mailbox-state";
 import { personalAIEnabled } from "@/lib/personal-ai/server";
+import { callConfiguration } from "@/lib/calls/config";
 
 export default async function DashboardLayout({
   children,
@@ -55,10 +56,11 @@ export default async function DashboardLayout({
   if (boardsError) throw new Error("Boards are temporarily unavailable.");
   const { data: emailEnabled, error: emailError } = emailResult;
   if (emailError) throw new Error("Email availability is temporarily unavailable.");
+  const callsEnabled = callConfiguration()?.enabled === true;
 
   return (
     <AuthSessionBoundary key={user.id} userId={user.id}>
-      <CallProvider currentUserId={user.id}>
+      <CallProvider currentUserId={user.id} enabled={callsEnabled}>
         <EmailMailboxProvider userId={user.id} enabled={emailEnabled === true}>
           <WorkspaceShell
             userId={user.id}

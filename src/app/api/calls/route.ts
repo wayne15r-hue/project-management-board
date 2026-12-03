@@ -18,8 +18,7 @@ export async function GET(request:Request){
  const {data,error}=await client.rpc('audio_call_list',{p_conversation_id:conversationId});
  if(error)return NextResponse.json({error:'Could not load calls.'},{status:status(error.code)});
  const configured=callConfiguration();const ready=!!configured?.enabled;
- const cleaned=configured?await drainMediaCleanup():true;
- return NextResponse.json({calls:data,ready,groupReady:ready&&!!configured?.groupEnabled,videoReady:ready&&!!configured?.videoEnabled,screenShareReady:ready&&!!configured?.screenShareEnabled,mediaCleanupPending:!cleaned},{headers:{'Cache-Control':'no-store'}});
+ return NextResponse.json({calls:data,ready,groupReady:ready&&!!configured?.groupEnabled,videoReady:ready&&!!configured?.videoEnabled,screenShareReady:ready&&!!configured?.screenShareEnabled,mediaCleanupPending:false},{headers:{'Cache-Control':'no-store'}});
 }
 export async function POST(request:Request){
  const client=await createClient();const {data:{user}}=await client.auth.getUser();
