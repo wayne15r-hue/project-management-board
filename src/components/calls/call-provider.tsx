@@ -50,7 +50,7 @@ export function CallProvider({currentUserId,enabled=true,children}:{currentUserI
  },[]);
  useEffect(()=>{
   mounted.current=true;lastSync.current=Date.now();const tracker=requests.current;
-  if(!enabled){setCalls([]);setReady(false);setGroupReady(false);setVideoReady(false);return()=>{mounted.current=false;tracker.id++;};}
+  if(!enabled)return()=>{mounted.current=false;tracker.id++;};
   const refreshVisible=()=>{if(document.visibilityState!=='visible')return;if(Date.now()-lastSync.current>30000){setPaused(true);setJoinDevices(undefined);setPreview(null);}void refresh();};
   refreshVisible();const timer=window.setInterval(refreshVisible,10000);
   window.addEventListener('online',refreshVisible);window.addEventListener('focus',refreshVisible);document.addEventListener('visibilitychange',refreshVisible);
@@ -78,7 +78,8 @@ export function CallProvider({currentUserId,enabled=true,children}:{currentUserI
    }
   }finally{if(action!=='heartbeat'){mutation.current=false;if(mounted.current)setBusy(false);}}
  },[apply,currentUserId]);
- const current=calls.find(c=>c.participants.some(p=>p.user_id===currentUserId&&p.state==='joined'&&!p.blocked));
+ const availableCalls=enabled?calls:[];const callReady=enabled&&ready;const groupCallReady=callReady&&groupReady;const videoCallReady=callReady&&videoReady;
+ const current=availableCalls.find(c=>c.participants.some(p=>p.user_id===currentUserId&&p.state==='joined'&&!p.blocked));
  const identity=current?.participants.find(p=>p.user_id===currentUserId)?.media_identity;
  const ownsCurrent=!!current&&owned?.id===current.id&&owned.identity===identity;
  const activeCallId=ownsCurrent?current?.id:null;
@@ -99,13 +100,13 @@ export function CallProvider({currentUserId,enabled=true,children}:{currentUserI
   }catch(e){if(mounted.current)setError(e instanceof Error?e.message:'Connection lost. Try again.');}
   finally{mutation.current=false;if(mounted.current)setBusy(false);}
  },[apply,currentUserId]);
- const incoming=calls.find(c=>c.state!=='ended'&&c.caller_id!==currentUserId&&c.participants.some(p=>p.user_id===currentUserId&&p.state==='invited'&&!p.blocked));
+ const incoming=availableCalls.find(c=>c.state!=='ended'&&c.caller_id!==currentUserId&&c.participants.some(p=>p.user_id===currentUserId&&p.state==='invited'&&!p.blocked));
  const ringtonePreference=useRingtonePreference(currentUserId);
- const ringtone=useIncomingRingtone({userId:currentUserId,incomingCallId:incoming?.id||null,eligible:ready&&!paused&&!current&&!preview,preference:ringtonePreference});
- return <CallContext.Provider value={{currentUserId,calls,ready,groupReady,videoReady,busy,start:async id=>{setJoinDevices(undefined);await start(id);},preview:id=>setPreview({conversationId:id}),command}}>
+ const ringtone=useIncomingRingtone({userId:currentUserId,incomingCallId:incoming?.id||null,eligible:callReady&&!paused&&!current&&!preview,preference:ringtonePreference});
+ return <CallContext.Provider value={{currentUserId,calls:availableCalls,ready:callReady,groupReady:groupCallReady,videoReady:videoCallReady,busy,start:async id=>{setJoinDevices(undefined);await start(id);},preview:id=>setPreview({conversationId:id}),command}}>
   {children}
-  {preview&&(!preview.callId||calls.some(c=>c.id===preview.callId&&c.state!=='ended'))&&<VideoPreview cameraAllowed={videoReady} onCancel={()=>setPreview(null)} onJoin={devices=>{setJoinDevices(devices);setExpanded(true);setPreview(null);if(preview.callId)void command(preview.callId,'join');else if(preview.conversationId)void start(preview.conversationId,'video');}}/>}
-  {(incoming||current||error||outcome||pending)&&<aside aria-label="Calls" className={`fixed bottom-4 right-4 z-40 max-h-[85vh] ${expanded?'w-[min(960px,calc(100vw-2rem))]':'w-[min(380px,calc(100vw-2rem))]'} overflow-auto rounded-xl border bg-card p-4 shadow-xl space-y-3`}>
+  {enabled&&preview&&(!preview.callId||availableCalls.some(c=>c.id===preview.callId&&c.state!=='ended'))&&<VideoPreview cameraAllowed={videoCallReady} onCancel={()=>setPreview(null)} onJoin={devices=>{setJoinDevices(devices);setExpanded(true);setPreview(null);if(preview.callId)void command(preview.callId,'join');else if(preview.conversationId)void start(preview.conversationId,'video');}}/>}
+  {enabled&&(incoming||current||error||outcome||pending)&&<aside aria-label="Calls" className={`fixed bottom-4 right-4 z-40 max-h-[85vh] ${expanded?'w-[min(960px,calc(100vw-2rem))]':'w-[min(380px,calc(100vw-2rem))]'} overflow-auto rounded-xl border bg-card p-4 shadow-xl space-y-3`}>
    {error&&<div role="alert" className="text-sm text-destructive">{error}<Button size="sm" variant="outline" onClick={()=>{setJoinDevices(undefined);setError(null);void refresh().then(()=>setPaused(false));}}>Retry connection</Button></div>}
    {outcome&&!current&&<div role="status" className="text-sm">{outcome}<Button size="sm" variant="ghost" onClick={()=>setOutcome(null)}>Dismiss</Button></div>}
    {pending&&<p role="status" className="text-xs">Audio access update pending. Retrying…</p>}
