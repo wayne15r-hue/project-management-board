@@ -4,6 +4,11 @@ import { BoardInvitationInbox } from "@/components/board/board-invitation-inbox"
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard";
 import { DashboardStats } from "@/components/dashboard/dashboard-stats";
 import { RecentActivity } from "@/components/dashboard/recent-activity";
+import { redirect } from "next/navigation";
+import type {
+  DashboardActivityItem,
+  DashboardSnapshot,
+} from "@/lib/dashboard/types";
 
 export default async function DashboardPage() {
   const supabase = await createClient();
@@ -12,58 +17,41 @@ export default async function DashboardPage() {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("full_name")
-    .eq("id", user!.id)
-    .single();
+  if (!user) redirect("/login");
 
-  const { data: boards } = await supabase
-    .from("boards")
-    .select("*")
-    .order("updated_at", { ascending: false });
+  const [profileResult, boardsResult, snapshotResult, activityResult] =
+    await Promise.all([
+      supabase
+        .from("profiles")
+        .select("full_name")
+        .eq("id", user.id)
+        .single(),
+      supabase
+        .from("boards")
+        .select("*")
+        .order("updated_at", { ascending: false }),
+      supabase.rpc("dashboard_snapshot"),
+      supabase
+        .from("activity_log")
+        .select(
+          `id, action, changes, created_at, card_id, actor_id,
+           actor:profiles!activity_log_actor_id_fkey(id, full_name, avatar_url, email, created_at, updated_at),
+           card:cards!activity_log_card_id_fkey(id, title, board_id)`
+        )
+        .order("created_at", { ascending: false })
+        .limit(10),
+    ]);
 
-  // Per-board counts for progress bars and card counts
-  const boardIds = (boards ?? []).map((b) => b.id);
-  let boardStatsMap = new Map<
-    string,
-    { total: number; done: number; overdue: number }
-  >();
-  if (boardIds.length > 0) {
-    const { data: cols } = await supabase
-      .from("columns")
-      .select("id, board_id, position")
-      .in("board_id", boardIds);
-    const lastByBoard = new Map<string, string>(); // board_id -> last column id
-    (cols ?? []).forEach((c) => {
-      const curr = lastByBoard.get(c.board_id);
-      if (!curr) lastByBoard.set(c.board_id, c.id);
-      else {
-        const cp = (cols ?? []).find((x) => x.id === curr)?.position ?? -1;
-        if (c.position > cp) lastByBoard.set(c.board_id, c.id);
-      }
-    });
-    const { data: cards } = await supabase
-      .from("cards")
-      .select("board_id, column_id, due_date")
-      .in("board_id", boardIds);
-    boardStatsMap = new Map(
-      boardIds.map((id) => [id, { total: 0, done: 0, overdue: 0 }])
-    );
-    // Request-time clock in an async Server Component; not client render state.
-    // eslint-disable-next-line react-hooks/purity
-    const now = Date.now();
-    (cards ?? []).forEach((card) => {
-      const stats = boardStatsMap.get(card.board_id);
-      if (!stats) return;
-      stats.total += 1;
-      if (lastByBoard.get(card.board_id) === card.column_id) stats.done += 1;
-      if (card.due_date && new Date(card.due_date).getTime() < now)
-        stats.overdue += 1;
-    });
-  }
+  if (profileResult.error) throw new Error("Profile is temporarily unavailable.");
+  if (boardsResult.error) throw new Error("Boards are temporarily unavailable.");
+  if (snapshotResult.error || !snapshotResult.data)
+    throw new Error("Dashboard statistics are temporarily unavailable.");
+  if (activityResult.error) throw new Error("Recent activity is temporarily unavailable.");
 
-  const boardStats = Object.fromEntries(boardStatsMap);
+  const profile = profileResult.data;
+  const boards = boardsResult.data;
+  const snapshot = snapshotResult.data as unknown as DashboardSnapshot;
+  const activity = activityResult.data as unknown as DashboardActivityItem[];
 
   return (
     <div className="mx-auto w-full max-w-screen-2xl px-4 py-5 md:px-7 md:py-7">
@@ -77,30 +65,30 @@ export default async function DashboardPage() {
       </header>
 
       <div className="mb-6">
-        <DashboardStats />
+        <DashboardStats stats={snapshot.stats} />
       </div>
 
       <div className="mb-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(260px,300px)]">
         <div className="min-w-0">
-          <BoardInvitationInbox userId={user!.id} />
+          <BoardInvitationInbox userId={user.id} />
           <h2 className="mb-4 text-lg font-semibold tracking-tight text-foreground">
             Your boards
           </h2>
           <BoardList
             boards={boards || []}
-            userId={user!.id}
-            boardStats={boardStats}
+            userId={user.id}
+            boardStats={snapshot.boards}
           />
         </div>
         <div className="min-w-0">
-          <RecentActivity />
+          <RecentActivity items={activity} />
         </div>
       </div>
 
       <OnboardingWizard
         userName={profile?.full_name || null}
         boardCount={boards?.length || 0}
-        userId={user!.id}
+        userId={user.id}
       />
     </div>
   );

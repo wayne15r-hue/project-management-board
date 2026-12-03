@@ -1,64 +1,34 @@
-"use client";
-
-import { useEffect, useState } from "react";
 import { LayoutGrid, SquareKanban, Calendar, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
+import type { DashboardStatsData } from "@/lib/dashboard/types";
 
-interface Stats {
-  totalBoards: number;
-  totalCards: number;
-  dueThisWeek: number;
-  overdue: number;
-  teamMembers: number;
-}
-
-export function DashboardStats() {
-  const [stats, setStats] = useState<Stats | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      try {
-        const res = await fetch("/api/dashboard/stats");
-        if (!res.ok) return;
-        const data = (await res.json()) as Stats;
-        if (alive) setStats(data);
-      } finally {
-        if (alive) setLoading(false);
-      }
-    })();
-    return () => {
-      alive = false;
-    };
-  }, []);
-
+export function DashboardStats({ stats }: { stats: DashboardStatsData }) {
   const items = [
     {
       label: "Total boards",
-      value: stats?.totalBoards ?? 0,
+      value: stats.totalBoards,
       icon: LayoutGrid,
       tint: "#7CAFC4",
     },
     {
       label: "Total cards",
-      value: stats?.totalCards ?? 0,
+      value: stats.totalCards,
       icon: SquareKanban,
       tint: "#9B8FBF",
     },
     {
       label: "Due this week",
-      value: stats?.dueThisWeek ?? 0,
+      value: stats.dueThisWeek,
       icon: Calendar,
-      tint: stats && stats.overdue > 0 ? "#EB5757" : "#E8A87C",
+      tint: stats.overdue > 0 ? "#EB5757" : "#E8A87C",
       hint:
-        stats && stats.overdue > 0
+        stats.overdue > 0
           ? `${stats.overdue} overdue`
           : undefined,
     },
     {
       label: "Team members",
-      value: stats?.teamMembers ?? 0,
+      value: stats.teamMembers,
       icon: Users,
       tint: "#8BAE68",
     },
@@ -93,16 +63,12 @@ export function DashboardStats() {
             )}
           </div>
           <div className="relative mt-3">
-            {loading ? (
-              <div className="skeleton h-7 w-12" />
-            ) : (
-              <p
-                key={item.value}
-                className="count-up text-[26px] font-bold leading-none text-foreground"
-              >
-                {item.value}
-              </p>
-            )}
+            <p
+              key={item.value}
+              className="count-up text-[26px] font-bold leading-none text-foreground"
+            >
+              {item.value}
+            </p>
             <p className="mt-1.5 text-[12px] text-muted-foreground">
               {item.label}
             </p>

@@ -1,44 +1,11 @@
-"use client";
-
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import { formatDistanceToNow } from "date-fns";
-import { Activity, Loader2 } from "lucide-react";
+import { Activity } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { describeActivity } from "@/lib/activity";
-import type { Profile } from "@/types";
+import type { DashboardActivityItem } from "@/lib/dashboard/types";
 
-interface ActivityItem {
-  id: string;
-  action: string;
-  changes: Record<string, unknown> | null;
-  created_at: string;
-  card_id: string;
-  actor: Profile | null;
-  card: { id: string; title: string; board_id: string } | null;
-}
-
-export function RecentActivity() {
-  const [items, setItems] = useState<ActivityItem[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      try {
-        const res = await fetch("/api/dashboard/activity");
-        if (!res.ok) return;
-        const data = await res.json();
-        if (alive) setItems(data.items ?? []);
-      } finally {
-        if (alive) setLoading(false);
-      }
-    })();
-    return () => {
-      alive = false;
-    };
-  }, []);
-
+export function RecentActivity({ items }: { items: DashboardActivityItem[] }) {
   return (
     <div className="rounded-xl border border-border bg-card">
       <div className="flex items-center gap-2 border-b border-border px-4 py-3">
@@ -49,11 +16,7 @@ export function RecentActivity() {
       </div>
 
       <div className="max-h-[320px] overflow-y-auto">
-        {loading ? (
-          <div className="flex items-center justify-center p-8">
-            <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-          </div>
-        ) : items.length === 0 ? (
+        {items.length === 0 ? (
           <div className="p-8 text-center">
             <p className="text-[13px] text-muted-foreground">
               No activity yet — create a board and add some cards.
