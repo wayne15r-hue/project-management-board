@@ -30,6 +30,34 @@ it('pauses call polling in hidden tabs and refreshes when visibility returns',as
  visibility='visible';fireEvent(document,new Event('visibilitychange'));await act(async()=>{});
  expect(fetcher).toHaveBeenCalledTimes(1);visibilityState.mockRestore();
 });
+it('stops a hidden ringtone and re-enables it only after a fresh long-hidden refresh',async()=>{
+ vi.useFakeTimers();let visibility:DocumentVisibilityState='visible';
+ const visibilityState=vi.spyOn(document,'visibilityState','get').mockImplementation(()=>visibility);
+ let finishRefresh!:(value:Response)=>void;const refreshResponse=new Promise<Response>(resolve=>{finishRefresh=resolve;});
+ const fetcher=vi.fn().mockResolvedValueOnce(response({calls:[call],ready:true})).mockReturnValueOnce(refreshResponse);vi.stubGlobal('fetch',fetcher);
+ render(<CallProvider currentUserId={user}><div>Dashboard</div></CallProvider>);
+ await act(async()=>{await Promise.resolve();await Promise.resolve();});expect(screen.getByRole('button',{name:'Enable sound'})).toBeTruthy();
+ visibility='hidden';fireEvent(document,new Event('visibilitychange'));await act(async()=>{});
+ expect(screen.queryByRole('button',{name:'Enable sound'})).toBeNull();
+ await act(async()=>{await vi.advanceTimersByTimeAsync(31001);});
+ visibility='visible';fireEvent(document,new Event('visibilitychange'));await act(async()=>{});
+ expect(fetcher).toHaveBeenCalledTimes(2);expect(screen.queryByRole('button',{name:'Enable sound'})).toBeNull();
+ finishRefresh(response({calls:[call],ready:true}));await act(async()=>{await Promise.resolve();await Promise.resolve();});
+ expect(screen.getByRole('button',{name:'Enable sound'})).toBeTruthy();visibilityState.mockRestore();
+});
+it('retains a pending cleanup warning until a status response confirms completion',async()=>{
+ const joined={...call,caller_id:user,state:'active',participants:[{user_id:user,state:'joined',blocked:false,media_identity:'own'}]};let reads=0;
+ const fetcher=vi.fn(async(url:string,init?:RequestInit)=>{
+  if(init?.method==='POST')return response({call:joined,mediaCleanupPending:true});
+  reads++;return response({calls:reads===1?[]:[joined],ready:true,mediaCleanupPending:reads===1?null:null});
+ });vi.stubGlobal('fetch',fetcher);
+ render(<CallProvider currentUserId={user}><CallControls conversation={conversation}/></CallProvider>);
+ const startButton=await screen.findByRole('button',{name:'Start audio call'});await waitFor(()=>expect((startButton as HTMLButtonElement).disabled).toBe(false));
+ fireEvent.click(startButton);await screen.findByText('Audio access update pending. Retrying…');
+ fireEvent(window,new Event('online'));await act(async()=>{});
+ expect(screen.getByText('Audio access update pending. Retrying…')).toBeTruthy();
+ expect(fetcher.mock.calls.some(([url])=>String(url).includes('cleanupCallId='+joined.id))).toBe(true);
+});
 it('clears a stale invitation immediately when authorization is lost',async()=>{
  let authorized=true;vi.stubGlobal('fetch',vi.fn(async()=>authorized?response({calls:[call],ready:true}):response({error:'Forbidden'},403)));
  render(<CallProvider currentUserId={user}><div>Dashboard</div></CallProvider>);await screen.findByText('Incoming audio call');

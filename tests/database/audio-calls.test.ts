@@ -84,6 +84,13 @@ it('uses a fresh media identity on rejoin and revokes every identity before dele
  for(const p of c.participants)expect(entries.some(e=>e.identity===p.media_identity)).toBe(true);
  expect(entries.some(e=>e.identity===null)).toBe(true);
 });
+it('exposes cleanup status only for calls in the current user conversations',async()=>{
+ const {id}=await create('group');const c=await start(id);await finish(c.id);
+ expect(((await asUser(db,1,'select audio_cleanup_pending($1) pending',[c.id])).rows[0] as {pending:boolean}).pending).toBe(true);
+ expect(((await asUser(db,3,'select audio_cleanup_pending($1) pending',[c.id])).rows[0] as {pending:boolean}).pending).toBe(false);
+ await db.query('delete from audio_media_cleanup where room_name=$1',['helios-'+c.id]);
+ expect(((await asUser(db,1,'select audio_cleanup_pending($1) pending',[c.id])).rows[0] as {pending:boolean}).pending).toBe(false);
+});
 it('expires lost participants and ends abandoned calls without trusting client clocks',async()=>{
  const {id}=await create('group');const c=await start(id);
  await db.query("update audio_call_participants set heartbeat_at=now()-interval '2 minutes' where call_id=$1",[c.id]);

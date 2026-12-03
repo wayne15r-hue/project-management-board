@@ -13,12 +13,18 @@ const status=(code?:string)=>code==='42501'?403:code==='22023'?400:code==='23514
 export async function GET(request:Request){
  const client=await createClient();const {data:{user}}=await client.auth.getUser();
  if(!user)return NextResponse.json({error:'Unauthorized'},{status:401});
- const conversationId=new URL(request.url).searchParams.get('conversationId');
+ const params=new URL(request.url).searchParams;const conversationId=params.get('conversationId');const cleanupCallId=params.get('cleanupCallId');
  if(conversationId&&!z.uuid().safeParse(conversationId).success)return NextResponse.json({error:'Invalid conversation ID'},{status:400});
- const {data,error}=await client.rpc('audio_call_list',{p_conversation_id:conversationId});
+ if(cleanupCallId&&!z.uuid().safeParse(cleanupCallId).success)return NextResponse.json({error:'Invalid call ID'},{status:400});
+ const [callsResult,cleanupResult]=await Promise.all([
+  client.rpc('audio_call_list',{p_conversation_id:conversationId}),
+  cleanupCallId?client.rpc('audio_cleanup_pending',{p_call_id:cleanupCallId}):Promise.resolve({data:null,error:null}),
+ ]);
+ const {data,error}=callsResult;
  if(error)return NextResponse.json({error:'Could not load calls.'},{status:status(error.code)});
+ if(cleanupResult.error)return NextResponse.json({error:'Could not verify audio access updates.'},{status:status(cleanupResult.error.code)});
  const configured=callConfiguration();const ready=!!configured?.enabled;
- return NextResponse.json({calls:data,ready,groupReady:ready&&!!configured?.groupEnabled,videoReady:ready&&!!configured?.videoEnabled,screenShareReady:ready&&!!configured?.screenShareEnabled,mediaCleanupPending:false},{headers:{'Cache-Control':'no-store'}});
+ return NextResponse.json({calls:data,ready,groupReady:ready&&!!configured?.groupEnabled,videoReady:ready&&!!configured?.videoEnabled,screenShareReady:ready&&!!configured?.screenShareEnabled,mediaCleanupPending:cleanupCallId?cleanupResult.data===true:null},{headers:{'Cache-Control':'no-store'}});
 }
 export async function POST(request:Request){
  const client=await createClient();const {data:{user}}=await client.auth.getUser();

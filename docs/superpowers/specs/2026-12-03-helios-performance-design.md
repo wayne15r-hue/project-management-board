@@ -35,4 +35,4 @@ For calls, the selected compromise is feature-aware, visibility-aware polling: n
 
 ## Rollback
 
-Application changes can be reverted while leaving the additive `dashboard_snapshot()` function and indexes in place. A full database rollback drops only `dashboard_snapshot()` and the two new composite indexes; no rows or existing objects are modified.
+Application changes can be reverted while leaving the additive `dashboard_snapshot()` and `audio_cleanup_pending(uuid)` functions and indexes in place. A full database rollback drops those two functions and the two new composite indexes; no rows or existing objects are modified.

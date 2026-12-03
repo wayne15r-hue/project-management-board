@@ -31,30 +31,36 @@ export function CallProvider({currentUserId,enabled=true,children}:{currentUserI
  const [error,setError]=useState<string|null>(null);
  const [paused,setPaused]=useState(false);
  const [pending,setPending]=useState(false);
+ const [pageVisible,setPageVisible]=useState(true);
+ const [statusTrusted,setStatusTrusted]=useState(true);
  const [outcome,setOutcome]=useState<string|null>(null);
  const [owned,setOwned]=useState<{id:string;identity:string}|null>(null);
- const requests=useRef({id:0});const mounted=useRef(true);const lastSync=useRef(0);const mutation=useRef(false);
+ const requests=useRef({id:0});const mounted=useRef(true);const lastSync=useRef(0);const mutation=useRef(false);const pendingCall=useRef<string|null>(null);
  const refresh=useCallback(()=>{
   const request=++requests.current.id;
-  return fetch('/api/calls',{cache:'no-store'}).then(async response=>{
+  const cleanupCallId=pendingCall.current;const url=cleanupCallId?'/api/calls?cleanupCallId='+encodeURIComponent(cleanupCallId):'/api/calls';
+  return fetch(url,{cache:'no-store'}).then(async response=>{
    if(!response.ok){
-    if((response.status===401||response.status===403)&&mounted.current&&request===requests.current.id){setCalls([]);setReady(false);setGroupReady(false);setVideoReady(false);setPaused(true);setJoinDevices(undefined);setPreview(null);setOwned(null);setError('Call access is unavailable. Sign in again or contact your administrator.');}
+    if((response.status===401||response.status===403)&&mounted.current&&request===requests.current.id){setCalls([]);setReady(false);setGroupReady(false);setVideoReady(false);setPaused(true);setStatusTrusted(false);setJoinDevices(undefined);setPreview(null);setOwned(null);setError('Call access is unavailable. Sign in again or contact your administrator.');}
     throw new Error('Could not refresh call status.');
    }
    const data=await response.json();
    if(!mounted.current||request!==requests.current.id)return;
-   setCalls(data.calls);setReady(data.ready);setGroupReady(!!data.groupReady);setVideoReady(!!data.videoReady);setPending(!!data.mediaCleanupPending);lastSync.current=Date.now();
+   setCalls(data.calls);setReady(data.ready);setGroupReady(!!data.groupReady);setVideoReady(!!data.videoReady);setStatusTrusted(true);
+   if(typeof data.mediaCleanupPending==='boolean'){setPending(data.mediaCleanupPending);if(!data.mediaCleanupPending)pendingCall.current=null;}
+   lastSync.current=Date.now();
   }).catch(()=>{
-   if(mounted.current&&Date.now()-lastSync.current>30000){setPaused(true);setJoinDevices(undefined);setPreview(null);setError('Call status connection lost. Audio stopped. Retry when connected.');}
+   if(mounted.current&&Date.now()-lastSync.current>30000){setPaused(true);setStatusTrusted(false);setJoinDevices(undefined);setPreview(null);setError('Call status connection lost. Audio stopped. Retry when connected.');}
   });
  },[]);
  useEffect(()=>{
   mounted.current=true;lastSync.current=Date.now();const tracker=requests.current;
   if(!enabled)return()=>{mounted.current=false;tracker.id++;};
-  const refreshVisible=()=>{if(document.visibilityState!=='visible')return;if(Date.now()-lastSync.current>30000){setPaused(true);setJoinDevices(undefined);setPreview(null);}void refresh();};
+  const refreshVisible=()=>{if(document.visibilityState==='visible')void refresh();};
+  const visibilityChanged=()=>{const visible=document.visibilityState==='visible';setPageVisible(visible);if(!visible){setStatusTrusted(false);return;}void refresh();};
   refreshVisible();const timer=window.setInterval(refreshVisible,10000);
-  window.addEventListener('online',refreshVisible);window.addEventListener('focus',refreshVisible);document.addEventListener('visibilitychange',refreshVisible);
-  return ()=>{mounted.current=false;tracker.id++;window.clearInterval(timer);window.removeEventListener('online',refreshVisible);window.removeEventListener('focus',refreshVisible);document.removeEventListener('visibilitychange',refreshVisible);};
+  window.addEventListener('online',refreshVisible);window.addEventListener('focus',refreshVisible);document.addEventListener('visibilitychange',visibilityChanged);
+  return ()=>{mounted.current=false;tracker.id++;window.clearInterval(timer);window.removeEventListener('online',refreshVisible);window.removeEventListener('focus',refreshVisible);document.removeEventListener('visibilitychange',visibilityChanged);};
  },[enabled,refresh]);
  const apply=useCallback((call:AudioCall)=>{
   requests.current.id++;lastSync.current=Date.now();
@@ -69,7 +75,7 @@ export function CallProvider({currentUserId,enabled=true,children}:{currentUserI
    const response=await fetch('/api/calls',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({callId,action,...(targetId?{targetId}:{})})});
    const data=await response.json();if(!response.ok)throw new Error(data.error||'Could not update call.');
    if(!mounted.current)return;
-   apply(data.call);setPending(!!data.mediaCleanupPending);
+   apply(data.call);setStatusTrusted(true);setPending(!!data.mediaCleanupPending);pendingCall.current=data.mediaCleanupPending?callId:null;
    if(action==='join'){setPaused(false);setOutcome(null);setOwned({id:data.call.id,identity:data.call.participants.find((p:{user_id:string})=>p.user_id===currentUserId).media_identity});}
   }catch(e){
    if(mounted.current){
@@ -96,13 +102,13 @@ export function CallProvider({currentUserId,enabled=true,children}:{currentUserI
     const joined=await fetch('/api/calls',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({callId:call.id,action:'join'})});
     const result=await joined.json();if(!joined.ok)throw new Error(result.error||'Could not join call.');call=result.call;
    }
-   if(mounted.current){apply(call);setPaused(false);setPending(!!data.mediaCleanupPending);const self=call.participants.find(p=>p.user_id===currentUserId);if(call.state!=='ended'&&self?.state==='joined')setOwned({id:call.id,identity:self.media_identity});}
+   if(mounted.current){apply(call);setPaused(false);setStatusTrusted(true);setPending(!!data.mediaCleanupPending);pendingCall.current=data.mediaCleanupPending?call.id:null;const self=call.participants.find(p=>p.user_id===currentUserId);if(call.state!=='ended'&&self?.state==='joined')setOwned({id:call.id,identity:self.media_identity});}
   }catch(e){if(mounted.current)setError(e instanceof Error?e.message:'Connection lost. Try again.');}
   finally{mutation.current=false;if(mounted.current)setBusy(false);}
  },[apply,currentUserId]);
  const incoming=availableCalls.find(c=>c.state!=='ended'&&c.caller_id!==currentUserId&&c.participants.some(p=>p.user_id===currentUserId&&p.state==='invited'&&!p.blocked));
  const ringtonePreference=useRingtonePreference(currentUserId);
- const ringtone=useIncomingRingtone({userId:currentUserId,incomingCallId:incoming?.id||null,eligible:callReady&&!paused&&!current&&!preview,preference:ringtonePreference});
+ const ringtone=useIncomingRingtone({userId:currentUserId,incomingCallId:incoming?.id||null,eligible:callReady&&pageVisible&&statusTrusted&&!paused&&!current&&!preview,preference:ringtonePreference});
  return <CallContext.Provider value={{currentUserId,calls:availableCalls,ready:callReady,groupReady:groupCallReady,videoReady:videoCallReady,busy,start:async id=>{setJoinDevices(undefined);await start(id);},preview:id=>setPreview({conversationId:id}),command}}>
   {children}
   {enabled&&preview&&(!preview.callId||availableCalls.some(c=>c.id===preview.callId&&c.state!=='ended'))&&<VideoPreview cameraAllowed={videoCallReady} onCancel={()=>setPreview(null)} onJoin={devices=>{setJoinDevices(devices);setExpanded(true);setPreview(null);if(preview.callId)void command(preview.callId,'join');else if(preview.conversationId)void start(preview.conversationId,'video');}}/>}

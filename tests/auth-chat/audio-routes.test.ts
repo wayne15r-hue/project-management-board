@@ -69,6 +69,13 @@ it('keeps read-only call status checks free of media cleanup work',async()=>{
  expect((await GET(new Request('https://app.test/api/calls'))).status).toBe(200);
  expect(state.cleanup).not.toHaveBeenCalled();
 });
+it('reports scoped cleanup status only when an authorized call id is requested',async()=>{
+ state.rpc.mockImplementation(async(name:string)=>name==='audio_call_list'?{data:[],error:null}:{data:true,error:null});
+ const result=await (await GET(new Request('https://app.test/api/calls?cleanupCallId='+id))).json();
+ expect(result.mediaCleanupPending).toBe(true);
+ expect(state.rpc).toHaveBeenCalledWith('audio_cleanup_pending',{p_call_id:id});
+ expect(state.cleanup).not.toHaveBeenCalled();
+});
 it('mints a short-lived microphone-only room token using exclusively server-authorized room and identity',async()=>{
  state.rpc.mockResolvedValue({data:{room,identity:state.user},error:null});
  const response=await TOKEN(req({room:'attacker',identity:'attacker'}),{params:Promise.resolve({callId:id})});
