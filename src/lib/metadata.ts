@@ -14,6 +14,7 @@ function appOrigin(appUrl = process.env.NEXT_PUBLIC_APP_URL): URL {
 export function buildRootMetadata(appUrl?: string): Metadata {
   return {
     metadataBase: appOrigin(appUrl),
+    referrer: "no-referrer",
     title: {
       default: `${BRAND.name} | Projects, people and daily operations`,
       template: `%s | ${BRAND.name}`,

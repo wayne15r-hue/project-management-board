@@ -3,29 +3,24 @@
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import type { BeforeSendMiddleware } from "@vercel/speed-insights";
 
-const dynamicWorkspaceRoutes: Array<[RegExp, string]> = [
-  [/^\/dashboard\/board\/[^/]+\/?$/, "/dashboard/board/[boardId]"],
-  [/^\/dashboard\/leave-desk\/[^/]+\/?$/, "/dashboard/leave-desk/[id]"],
-  [/^\/dashboard\/service-desk\/[^/]+\/?$/, "/dashboard/service-desk/[ticketId]"],
-  [/^\/dashboard\/teams\/[^/]+\/?$/, "/dashboard/teams/[teamId]"],
-  [/^\/invite\/[^/]+\/?$/, "/invite/[token]"],
-];
+const DASHBOARD_ROUTE = "/dashboard";
 
-function safePath(value: string): string | null {
+function allowedDashboardRoute(value: string): string | null {
   try {
-    const pathname = new URL(value, "https://telemetry.invalid").pathname;
-    return (
-      dynamicWorkspaceRoutes.find(([pattern]) => pattern.test(pathname))?.[1] ??
-      pathname
-    );
+    const rawPath = new URL(value, "https://telemetry.invalid").pathname;
+    const pathname = rawPath.length > 1 ? rawPath.replace(/\/$/, "") : rawPath;
+    return pathname === DASHBOARD_ROUTE ? pathname : null;
   } catch {
     return null;
   }
 }
 
 export const redactSpeedInsightEvent: BeforeSendMiddleware = (event) => {
-  const url = safePath(event.route || event.url);
-  return url ? { ...event, url } : null;
+  const url = allowedDashboardRoute(event.url);
+  const route = event.route ? allowedDashboardRoute(event.route) : url;
+  return url && route === url
+    ? { ...event, url, ...(event.route ? { route } : {}) }
+    : null;
 };
 
 export function HeliosSpeedInsights() {

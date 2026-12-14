@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useId } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import {
@@ -105,6 +105,7 @@ export function CardDetailDialog({
   onNavigate,
 }: CardDetailDialogProps) {
   const queryClient=useQueryClient();
+  const blockedReasonId = useId();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState<Priority>("medium");
@@ -667,8 +668,8 @@ export function CardDetailDialog({
             </div>
             {isBlocked && !editingBlock && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-muted-foreground">{blockedReason}</p>}
             {editingBlock && <div className="mt-3 space-y-2">
-              <label htmlFor={`blocked-reason-${card.id}`} className="text-sm">Blocked reason</label>
-              <textarea id={`blocked-reason-${card.id}`} value={blockedReason} maxLength={500}
+              <label htmlFor={blockedReasonId} className="text-sm">Blocked reason</label>
+              <textarea id={blockedReasonId} value={blockedReason} maxLength={500}
                 onChange={e => setBlockedReason(e.target.value)}
                 className="min-h-20 w-full rounded-md border border-input bg-background p-2 text-sm"
                 placeholder="What is preventing this task from moving forward?" />

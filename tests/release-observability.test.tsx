@@ -28,30 +28,56 @@ describe("release observability", () => {
     const metadata = buildRootMetadata("https://helios.example/internal/path");
 
     expect(metadata.metadataBase?.toString()).toBe("https://helios.example/");
+    expect(metadata.referrer).toBe("no-referrer");
     expect(metadata.openGraph).toMatchObject({ url: "/" });
   });
 
-  it("redacts private workspace identifiers and query values before reporting vitals", () => {
+  it("only reports the top-level dashboard without query values", () => {
     render(<HeliosSpeedInsights />);
 
     expect(captured.beforeSend).toBeTypeOf("function");
     expect(
       captured.beforeSend?.({
         type: "vital",
-        url: "https://helios.example/dashboard/board/private-board-id?card=private-card-id",
-        route: "/dashboard/board/[boardId]",
+        url: "https://helios.example/dashboard?view=private-value",
+        route: "/dashboard",
       }),
     ).toEqual({
       type: "vital",
-      url: "/dashboard/board/[boardId]",
-      route: "/dashboard/board/[boardId]",
+      url: "/dashboard",
+      route: "/dashboard",
     });
+  });
+
+  it("drops concrete dynamic, private, and unrecognized routes", () => {
+    render(<HeliosSpeedInsights />);
 
     expect(
       captured.beforeSend?.({
         type: "vital",
-        url: "/invite/secret-token?next=/dashboard",
+        url: "/dashboard/board/private-board-id",
+        route: "/dashboard/board/private-board-id",
       }),
-    ).toEqual({ type: "vital", url: "/invite/[token]" });
+    ).toBeNull();
+    expect(
+      captured.beforeSend?.({
+        type: "vital",
+        url: "/invite/secret-token?next=/dashboard",
+        route: "/invite/secret-token",
+      }),
+    ).toBeNull();
+    expect(
+      captured.beforeSend?.({
+        type: "vital",
+        url: "/dashboard/not-found/private-value",
+      }),
+    ).toBeNull();
+    expect(
+      captured.beforeSend?.({
+        type: "vital",
+        url: "/dashboard/board/private-board-id",
+        route: "/dashboard",
+      }),
+    ).toBeNull();
   });
 });

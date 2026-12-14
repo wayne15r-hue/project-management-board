@@ -8,7 +8,7 @@ This document is the evidence ledger and operator checklist for the security, mi
 - `npm audit --omit=dev --audit-level=moderate`: zero vulnerabilities.
 - Full `npm audit`: zero vulnerabilities; no forced upgrade or downgrade was used.
 - The `verify` job in `.github/workflows/checks.yml` runs tests, lint, type-check, the production build, compiled-proxy verification, and the production audit.
-- Vercel Speed Insights 2.1.1 is mounted at the root. Its `beforeSend` filter drops query strings and replaces dynamic board, team, LeaveDesk, Service Desk, and invitation values with route patterns.
+- Vercel Speed Insights 2.1.1 is mounted at the root, but its `beforeSend` allowlist sends only the top-level `/dashboard` metric after removing query values. Every dynamic workspace page, unknown route, or route/URL mismatch is dropped. Root metadata also sets `no-referrer`, so the SDK and collection request do not receive a private path through the `Referer` header; previously data-derived card and person form-control IDs also use opaque React IDs.
 - `NEXT_PUBLIC_APP_URL` supplies `metadataBase`. A production build with `https://helios.example` emitted that origin for `og:url`, `og:image`, and `twitter:image` without the fallback warning.
 - The deterministic dashboard boundary test fixes the migration clock and proves that a task due at the exact clock instant is not overdue, the exact seven-day edge is included, and one millisecond beyond it is excluded.
 
@@ -72,18 +72,58 @@ Use the same seeded workspace, account, browser version, viewport, device profil
 
 Run at least five measured iterations after one warm-up and report the median, range, and run-to-run variation. The release acceptance remains behavioral: dashboard stats/activity use no former browser API fetches; calls make zero background status requests when disabled; visible enabled tabs poll every ten seconds; hidden tabs pause and refresh on return. Investigate a repeatable regression before merge rather than inventing a percentage target after measurement.
 
-For a representative large board, substitute its UUID locally and retain `EXPLAIN (ANALYZE, BUFFERS)` output without publishing the identifier:
+For a representative authenticated account, substitute its UUID locally and retain `EXPLAIN (ANALYZE, BUFFERS)` output without publishing the identifier. This is the actual inner aggregate used by `dashboard_snapshot()`, including the unconditional cards join and due-date `FILTER` expressions:
 
 ```sql
-explain (analyze, buffers)
-select count(*)
-from public.cards
-where board_id = '<representative-board-id>'::uuid
-  and due_date >= statement_timestamp()
-  and due_date <= statement_timestamp() + interval '7 days';
+begin;
+set local role authenticated;
+set local request.jwt.claim.sub = '<representative-user-id>';
+
+explain (analyze, buffers, verbose)
+with accessible_boards as materialized (
+  select b.id
+  from public.boards b
+),
+final_columns as (
+  select
+    b.id as board_id,
+    (
+      select c.id
+      from public.columns c
+      where c.board_id = b.id
+      order by c.position desc, c.id desc
+      limit 1
+    ) as final_column_id
+  from accessible_boards b
+),
+board_rollup as (
+  select
+    b.id as board_id,
+    count(c.id)::integer as total,
+    count(c.id) filter (where c.column_id = f.final_column_id)::integer as done,
+    count(c.id) filter (
+      where c.due_date < statement_timestamp()
+    )::integer as overdue,
+    count(c.id) filter (
+      where c.due_date >= statement_timestamp()
+        and c.due_date <= statement_timestamp() + interval '7 days'
+    )::integer as due_this_week
+  from accessible_boards b
+  left join final_columns f on f.board_id = b.id
+  left join public.cards c on c.board_id = b.id
+  group by b.id, f.final_column_id
+)
+select
+  count(*)::integer as total_boards,
+  coalesce(sum(r.total), 0)::integer as total_cards,
+  coalesce(sum(r.due_this_week), 0)::integer as due_this_week,
+  coalesce(sum(r.overdue), 0)::integer as overdue
+from board_rollup r;
+
+rollback;
 ```
 
-`idx_cards_board_due` is the intended candidate. Keep it when the plan uses it or its write/storage cost is justified by representative latency. Do not replace it solely because a small table legitimately chooses a sequential scan.
+The snapshot plan above is the authoritative dashboard evidence. To evaluate `idx_cards_board_due` separately, an additional selective `board_id` plus due-date probe may be recorded, but it does not replace the snapshot plan. Keep the index when either plan uses it or its write/storage cost is justified by representative latency. Do not replace it solely because a small table legitimately chooses a sequential scan.
 
 ## Speed Insights follow-up
 
