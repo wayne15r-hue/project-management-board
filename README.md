@@ -95,6 +95,7 @@ The service-role key is used only on the server for notifications, storage provi
 - **Workflow reminders:** set a nonempty `CRON_SECRET` on Vercel. `vercel.json` schedules the reminder route for 08:00 UTC daily; the endpoint authenticates its bearer secret independently of browser sessions.
 - **Calls and screen sharing:** configure the LiveKit credentials documented in [audio calls](docs/audio-calls.md) and [video/screen sharing](docs/video-screen-sharing.md).
 - **Storage:** migrations create public avatars plus private card attachments, chat files, Service Desk files, and LeaveDesk files with ownership and membership policies.
+- **Performance telemetry:** Vercel Speed Insights is enabled. Dynamic workspace identifiers and query values are removed before events are sent; see [combined release readiness](docs/release-readiness.md) for payload, limits, and the seven-day review.
 
 ## Verification
 
@@ -121,5 +122,6 @@ The production build requires `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABA
 - [Employee administration](docs/employee-admin.md)
 - [Workspace email](docs/deployment/helios-email.md)
 - [Audit fix status](docs/audit-fix-status.md)
+- [Combined release readiness](docs/release-readiness.md)
 
 Apply required migrations before deploying matching application routes. Local tests do not mutate production data, run production migrations, or deploy the application.

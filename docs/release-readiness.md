@@ -1,0 +1,102 @@
+# Combined release readiness
+
+This document is the evidence ledger and operator checklist for the security, migration, and dashboard-performance release. A green local build is necessary but does not authorize a merge or production change.
+
+## Repository evidence
+
+- Release candidate dependency pair: `next@16.5.1` and `eslint-config-next@16.5.1`.
+- `npm audit --omit=dev --audit-level=moderate`: zero vulnerabilities.
+- Full `npm audit`: zero vulnerabilities; no forced upgrade or downgrade was used.
+- The `verify` job in `.github/workflows/checks.yml` runs tests, lint, type-check, the production build, compiled-proxy verification, and the production audit.
+- Vercel Speed Insights 2.1.1 is mounted at the root. Its `beforeSend` filter drops query strings and replaces dynamic board, team, LeaveDesk, Service Desk, and invitation values with route patterns.
+- `NEXT_PUBLIC_APP_URL` supplies `metadataBase`. A production build with `https://helios.example` emitted that origin for `og:url`, `og:image`, and `twitter:image` without the fallback warning.
+- The deterministic dashboard boundary test fixes the migration clock and proves that a task due at the exact clock instant is not overdue, the exact seven-day edge is included, and one millisecond beyond it is excluded.
+
+## GitHub merge gate
+
+Observed in authenticated repository settings on 14 December 2026: the active `Protect main release gate` ruleset targets the default `main` branch, requires a pull request and the `verify` status check on an up-to-date branch, blocks force pushes and deletion, and has an empty bypass list. Required approvals remain zero, so the automated gate—not a human-review count—is the configured minimum.
+
+Before merge, confirm the ruleset remains active, `verify` is green on the latest revision, and Vercel will deploy production only from the protected `main` merge. Do not push the release commit directly.
+
+## Supabase migration reconciliation gate
+
+The two manually deployed candidates are:
+
+- `20261203_dashboard_performance.sql`
+- `20261203_z_call_cleanup_status.sql`
+
+They share the `20261203` date prefix. Before changing `supabase_migrations.schema_migrations`, run read-only inspection in the intended production project and save the results in the release record:
+
+```sql
+select version, name
+from supabase_migrations.schema_migrations
+where version like '20261203%'
+order by version, name;
+
+select
+  p.proname,
+  pg_get_function_identity_arguments(p.oid) as arguments,
+  pg_get_userbyid(p.proowner) as owner,
+  p.prosecdef as security_definer,
+  pg_get_functiondef(p.oid) as definition
+from pg_proc p
+join pg_namespace n on n.oid = p.pronamespace
+where n.nspname = 'public'
+  and p.proname in ('dashboard_snapshot', 'audio_cleanup_pending')
+order by p.proname, arguments;
+
+select indexname, indexdef
+from pg_indexes
+where schemaname = 'public'
+  and indexname in ('idx_columns_board_position', 'idx_cards_board_due')
+order by indexname;
+
+select routine_name, grantee, privilege_type
+from information_schema.routine_privileges
+where specific_schema = 'public'
+  and routine_name in ('dashboard_snapshot', 'audio_cleanup_pending')
+order by routine_name, grantee, privilege_type;
+```
+
+Compare the definitions, indexes, and grants with the repository files before repairing history. If the production ledger stores only the shared date prefix and therefore cannot represent both files unambiguously, stop: do not mark either migration applied until the naming/history convention is resolved. Never replay verified production DDL merely to manufacture a ledger entry.
+
+## Performance and index evidence
+
+Use the same seeded workspace, account, browser version, viewport, device profile, network profile, and cold/warm-cache sequence for each candidate:
+
+| Candidate | Commit | Dashboard browser API requests | Dashboard response | First dashboard paint | Database snapshot |
+|---|---|---:|---:|---:|---:|
+| Pre-optimization | `068b444` | record | record | record | record |
+| Deployed optimization | record deployed SHA | record | record | record | record |
+| Release candidate | record PR SHA | record | record | record | record |
+
+Run at least five measured iterations after one warm-up and report the median, range, and run-to-run variation. The release acceptance remains behavioral: dashboard stats/activity use no former browser API fetches; calls make zero background status requests when disabled; visible enabled tabs poll every ten seconds; hidden tabs pause and refresh on return. Investigate a repeatable regression before merge rather than inventing a percentage target after measurement.
+
+For a representative large board, substitute its UUID locally and retain `EXPLAIN (ANALYZE, BUFFERS)` output without publishing the identifier:
+
+```sql
+explain (analyze, buffers)
+select count(*)
+from public.cards
+where board_id = '<representative-board-id>'::uuid
+  and due_date >= statement_timestamp()
+  and due_date <= statement_timestamp() + interval '7 days';
+```
+
+`idx_cards_board_due` is the intended candidate. Keep it when the plan uses it or its write/storage cost is justified by representative latency. Do not replace it solely because a small table legitimately chooses a sequential scan.
+
+## Speed Insights follow-up
+
+The free tier retains up to 10,000 events over the rolling 30-day team allocation; collection pauses rather than charging when that allocation is exceeded. Every event contains route/URL, network, browser, device, OS, country, metric attribution, SDK version, and receive time. Helios removes private identifiers and query values before sending.
+
+Seven days after production deployment, record sample size and dashboard p75 load/responsiveness metrics available to the project. If the plan exposes only the Real Experience Score, traffic is sparse, or no comparable historical sample exists, label the field comparison inconclusive and report the controlled results separately.
+
+## Release and smoke test
+
+1. Resolve the GitHub protection and Supabase ledger gates above.
+2. Capture controlled preview measurements and the representative query plan.
+3. Require a green `verify` job on the latest pull-request revision.
+4. Merge once to protected `main`; do not push the release commit directly.
+5. Verify the Vercel production commit equals the approved merge commit.
+6. Smoke-test sign-in, dashboard totals/activity, and call status against production.
+7. If a core path fails, choose rollback or a forward fix promptly. Rolling back the application also restores the previous dependency advisories, so include that security impact in the decision.
