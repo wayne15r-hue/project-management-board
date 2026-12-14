@@ -112,13 +112,46 @@ board_rollup as (
   left join final_columns f on f.board_id = b.id
   left join public.cards c on c.board_id = b.id
   group by b.id, f.final_column_id
+),
+visible_members as (
+  select auth.uid() as user_id
+  where auth.uid() is not null
+  union
+  select tm.user_id
+  from public.team_members tm
+),
+summary as (
+  select
+    count(*)::integer as total_boards,
+    coalesce(sum(r.total), 0)::integer as total_cards,
+    coalesce(sum(r.due_this_week), 0)::integer as due_this_week,
+    coalesce(sum(r.overdue), 0)::integer as overdue
+  from board_rollup r
 )
-select
-  count(*)::integer as total_boards,
-  coalesce(sum(r.total), 0)::integer as total_cards,
-  coalesce(sum(r.due_this_week), 0)::integer as due_this_week,
-  coalesce(sum(r.overdue), 0)::integer as overdue
-from board_rollup r;
+select jsonb_build_object(
+  'stats', jsonb_build_object(
+    'totalBoards', s.total_boards,
+    'totalCards', s.total_cards,
+    'dueThisWeek', s.due_this_week,
+    'overdue', s.overdue,
+    'teamMembers', (select count(*)::integer from visible_members)
+  ),
+  'boards', coalesce(
+    (
+      select jsonb_object_agg(
+        r.board_id::text,
+        jsonb_build_object(
+          'total', r.total,
+          'done', r.done,
+          'overdue', r.overdue
+        )
+      )
+      from board_rollup r
+    ),
+    '{}'::jsonb
+  )
+)
+from summary s;
 
 rollback;
 ```

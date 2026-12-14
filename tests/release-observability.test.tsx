@@ -79,5 +79,23 @@ describe("release observability", () => {
         route: "/dashboard",
       }),
     ).toBeNull();
+
+    for (const route of [
+      "/dashboard?private=query-value",
+      "/dashboard#private-fragment",
+      "/private/../dashboard",
+    ]) {
+      const input = {
+        type: "vital" as const,
+        url: "/dashboard",
+        route,
+      };
+      const filtered = captured.beforeSend?.(input);
+      const collectorPayload = filtered
+        ? { href: filtered.url, route: input.route }
+        : null;
+
+      expect(collectorPayload).toBeNull();
+    }
   });
 });

@@ -35,7 +35,7 @@ All 28 findings have implementation changes in this branch. This is not a claim 
 
 ## Evidence and remaining rollout work
 
-The suite exercises isolated PostgreSQL policies/functions, actual route handlers with controlled service boundaries, and React components. It includes failing-write rollback, outsider/member/owner boundaries, malformed URL state, combined move failures, chat history and auth lifecycle cases. The combined release candidate has 632 passing tests across 106 files; lint and TypeScript pass; the Next.js 16.5.1 production build and compiled-proxy check pass using dummy public Supabase values. Independent review identified two earlier integration defects (cron recipient access and partial combined moves); both remain covered by regression tests.
+The suite exercises isolated PostgreSQL policies/functions, actual route handlers with controlled service boundaries, and React components. It includes failing-write rollback, outsider/member/owner boundaries, malformed URL state, combined move failures, chat history and auth lifecycle cases. The combined release candidate has 633 passing tests across 106 files; lint and TypeScript pass; the Next.js 16.5.1 production build and compiled-proxy check pass using dummy public Supabase values. Independent review identified two earlier integration defects (cron recipient access and partial combined moves); both remain covered by regression tests.
 
 Production dependency audit: zero reported vulnerabilities after the 16.5.1 upgrade. The full audit also reports zero after non-forced compatible updates to the lint, glob, process-spawn, websocket, and image stacks. No unsafe forced upgrade or obsolete-version downgrade was applied.
 

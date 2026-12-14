@@ -15,9 +15,15 @@ function allowedDashboardRoute(value: string): string | null {
   }
 }
 
+function allowedRawDashboardRoute(value: string): string | null {
+  return value === DASHBOARD_ROUTE || value === `${DASHBOARD_ROUTE}/`
+    ? DASHBOARD_ROUTE
+    : null;
+}
+
 export const redactSpeedInsightEvent: BeforeSendMiddleware = (event) => {
   const url = allowedDashboardRoute(event.url);
-  const route = event.route ? allowedDashboardRoute(event.route) : url;
+  const route = event.route ? allowedRawDashboardRoute(event.route) : url;
   return url && route === url
     ? { ...event, url, ...(event.route ? { route } : {}) }
     : null;
