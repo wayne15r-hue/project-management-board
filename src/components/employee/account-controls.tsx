@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -28,6 +28,7 @@ function outcome(operation:AccountOperation) {
 }
 export function AccountControls({person,viewerId,owner}:{person:AccountPerson;viewerId:string;owner:boolean}) {
   const cache=useQueryClient();
+  const fieldId=useId();
   const [confirm,setConfirm]=useState<'deactivate'|'reactivate'|null>(null);
   const [preview,setPreview]=useState<DeletionPreview|null>(null);
   const [email,setEmail]=useState('');const [transfers,setTransfers]=useState<Record<string,string|null>>({});
@@ -82,12 +83,12 @@ export function AccountControls({person,viewerId,owner}:{person:AccountPerson;vi
       <dl className="grid gap-2 text-sm sm:grid-cols-2">{Object.entries(preview.counts).map(([key,count])=><div key={key}><dt className="text-muted-foreground break-words">{key.replace(/([A-Z])/g,' $1').replaceAll('_',' ')}</dt><dd>{count}</dd></div>)}</dl>
       {preview.blockers.length>0&&<ul className="list-disc pl-5 text-sm text-destructive">{preview.blockers.map((blocker,i)=><li key={i}>{blocker}</li>)}</ul>}
       {preview.requirements.map((requirement,index)=><div className="space-y-2" key={requirement.key}>
-        <Label htmlFor={`transfer-${person.id}-${index}`}>Transfer {requirement.label}</Label><p className="text-xs text-muted-foreground">{requirement.count} {requirement.kind} item(s)</p>
-        <select className={accountSelectClass} id={`transfer-${person.id}-${index}`} disabled={busy||!!requirement.blockedReason} value={requirement.key in transfers?transfers[requirement.key]??'none':''} onChange={e=>setTransfers({...transfers,[requirement.key]:e.target.value==='none'?null:e.target.value})}>
+        <Label htmlFor={`${fieldId}-transfer-${index}`}>Transfer {requirement.label}</Label><p className="text-xs text-muted-foreground">{requirement.count} {requirement.kind} item(s)</p>
+        <select className={accountSelectClass} id={`${fieldId}-transfer-${index}`} disabled={busy||!!requirement.blockedReason} value={requirement.key in transfers?transfers[requirement.key]??'none':''} onChange={e=>setTransfers({...transfers,[requirement.key]:e.target.value==='none'?null:e.target.value})}>
           <option value="" disabled>Choose an eligible successor</option>{requirement.allowNone&&<option value="none">No successor required</option>}{requirement.candidates.map(candidate=><option key={candidate.id} value={candidate.id}>{candidate.full_name??candidate.email} ({candidate.email})</option>)}
         </select>{requirement.blockedReason&&<p className="text-sm text-destructive">{requirement.blockedReason}</p>}
       </div>)}
-      <p className="text-sm break-all">Auth email: {preview.confirmationEmail}</p><Label htmlFor={`delete-email-${person.id}`}>Type the Auth email to confirm</Label><Input id={`delete-email-${person.id}`} type="email" autoComplete="off" value={email} disabled={busy} onChange={e=>setEmail(e.target.value)}/>
+      <p className="text-sm break-all">Auth email: {preview.confirmationEmail}</p><Label htmlFor={`${fieldId}-delete-email`}>Type the Auth email to confirm</Label><Input id={`${fieldId}-delete-email`} type="email" autoComplete="off" value={email} disabled={busy} onChange={e=>setEmail(e.target.value)}/>
       <div className="flex flex-wrap gap-2"><Button variant="destructive" disabled={!ready||busy||pending} onClick={()=>void request('delete',{expectedRevision:preview.revision,confirmationEmail:email,transfers})}>Permanently delete account</Button><Button variant="outline" disabled={busy} onClick={()=>void loadPreview()}>Refresh deletion preview</Button><Button variant="ghost" disabled={busy} onClick={()=>setPreview(null)}>Cancel deletion</Button></div>
     </section>}
     {operation.data&&<div className="space-y-2 rounded-md bg-muted/50 p-3 text-sm"><p className="font-medium">Latest action: {operation.data.action.replaceAll('_',' ')}</p><p role="status">{outcome(operation.data)}</p>{operation.data.last_error&&<p className="text-destructive">{operation.data.last_error}</p>}
