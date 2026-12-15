@@ -73,6 +73,16 @@ The complete inner query below was run under the authenticated role with a repre
 
 An initial same-browser warm-cache check used one warm-up and five reloads. Time from starting the reload until the All Boards heading was observed had a median of 2.043 s on current production (range 1.826–2.602 s) and 2.878 s on the release preview (range 2.550–3.205 s). These wall-clock observations include browser automation overhead. Navigation Timing and resource entries were unavailable in the browser interface. They cannot establish a paint-time regression or request counts. The baseline sign-in and controlled comparison remain pending.
 
+On 15 December 2026, all three deployments were checked in Brave with the same Omkar account and unchanged production data. Each fully loaded dashboard showed 8 boards, 22 cards, 12 overdue, 0 due this week, 2 members, and recent activity. Five alternating reload observations after warm-up gave the following time-to-heading samples in milliseconds. They include automation overhead and heading visibility can precede data arrival, so the results provide a limited browser comparison. Browser API request counts, first paint, and response timings remain unmeasured through this interface.
+
+| Deployment | Samples (ms) | Median (ms) | Range (ms) |
+|---|---|---:|---|
+| Baseline `068b444` | 3775, 4176, 4205, 4048, 2622 | 4048 | 2622–4205 |
+| Deployed optimization `cbaf8b3` | 4720, 1860, 2236, 2082, 2503 | 2236 | 1860–4720 |
+| Release candidate `d306555` | 8557, 2444, 2576, 2962, 2334 | 2576 | 2334–8557 |
+
+The candidate had a single slow outlier. Its median was lower than the baseline and higher than current production. An earlier alternating candidate/production sample had medians of 2538/2392 ms with overlapping ranges. The observations do not establish a repeatable application regression. Release proceeds with the local regression suite and authenticated behavior checks, with field performance follow-up after deployment. No percentage improvement is claimed.
+
 Use the same seeded workspace, account, browser version, viewport, device profile, network profile, and cold/warm-cache sequence for each candidate:
 
 | Candidate | Commit | Dashboard browser API requests | Dashboard response | First dashboard paint | Database snapshot |
