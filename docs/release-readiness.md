@@ -20,6 +20,13 @@ Before merge, confirm the ruleset remains active, `verify` is green on the lates
 
 ## Supabase migration reconciliation gate
 
+Verified in production on 14 December 2026. The live bodies of `dashboard_snapshot()` and `audio_cleanup_pending(uuid)`, both indexes below, function owners, security-definer settings, and execution grants match the repository. The existing text-valued ledger uses full filename stems where date prefixes collide. Two history-only entries were inserted and read back successfully using that convention, with `statements` left null. No application DDL was replayed.
+
+| Recorded version | Name |
+|---|---|
+| `20261203_dashboard_performance` | `dashboard_performance` |
+| `20261203_z_call_cleanup_status` | `z_call_cleanup_status` |
+
 The two manually deployed candidates are:
 
 - `20261203_dashboard_performance.sql`
@@ -61,6 +68,10 @@ order by routine_name, grantee, privilege_type;
 Compare the definitions, indexes, and grants with the repository files before repairing history. If the production ledger stores only the shared date prefix and therefore cannot represent both files unambiguously, stop: do not mark either migration applied until the naming/history convention is resolved. Never replay verified production DDL merely to manufacture a ledger entry.
 
 ## Performance and index evidence
+
+The complete inner query below was run under the authenticated role with a representative existing account on 14 December 2026. Planning took 2.417 ms and execution took 32.852 ms. The plan used `idx_columns_board_position` for final-column lookup. Cards used a sequential scan over a small table, returning 26 visible rows and filtering 28. Shared reads were zero. This sample supports retaining the existing indexes while the larger-fixture comparison remains pending.
+
+An initial same-browser warm-cache check used one warm-up and five reloads. Time from starting the reload until the All Boards heading was observed had a median of 2.043 s on current production (range 1.826–2.602 s) and 2.878 s on the release preview (range 2.550–3.205 s). These wall-clock observations include browser automation overhead. Navigation Timing and resource entries were unavailable in the browser interface. They cannot establish a paint-time regression or request counts. The baseline sign-in and controlled comparison remain pending.
 
 Use the same seeded workspace, account, browser version, viewport, device profile, network profile, and cold/warm-cache sequence for each candidate:
 
